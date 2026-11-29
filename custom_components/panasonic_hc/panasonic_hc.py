@@ -163,9 +163,11 @@ PROBE_READS = [
 ]
 PROBE_SPACING = 2.0  # seconds between probe requests, so each reply follows its own request
 
-# Regular reads: (destination, [(field, request bytes)]). The monthly-ring frame sends its
-# header (idx 18) together with pages 19-25; the header is taken before its pages (see
-# on_notification).
+# Regular reads: (destination, [(field, request bytes)]). The monthly ring's pages (idx 19-25)
+# are read here; its header (idx 18) goes out with the hourly ring's headers
+# (PanasonicBLEPowerReq) a few requests earlier, because the controller answers a header
+# requested together with pages as "not supported". The header is taken before its pages
+# (see on_notification).
 # SAFETY: they go out through PanasonicBLEReadReq, which can only build REQs, and every 0x69
 # value is the read form [02 00 sub idx len]. That -- not a different field -- is what keeps
 # them clear of the requests that must never be sent: field 0x69 is shared with the
@@ -180,8 +182,8 @@ READS_ONCE = [  # static: asked until answered (up to 3 rounds per connection), 
     ("BLE_MODULE_UART", [(_MUX, [2, 0, 24, 2, 12])]),  # setpoint limits per mode
 ]
 READS_LONG = [  # with the energy + diagnostics block
-    # Monthly energy ring: header (current slot + valid mask) and all 7 pages in one frame.
-    ("BLE_MODULE_UART", [(_MUX, [2, 0, 19, idx, 12]) for idx in range(18, 26)]),
+    # Monthly energy ring: all 7 pages (the header is read with the hourly headers).
+    ("BLE_MODULE_UART", [(_MUX, [2, 0, 19, idx, 12]) for idx in range(19, 26)]),
     # The alarm the controller is showing now (idx 5) and the unit it came from (idx 6).
     ("BLE_MODULE_UART", [(_MUX, [2, 0, 27, idx, 5]) for idx in (5, 6)]),
     # Outdoor air temperature in 0.1 C: analog channel 0x20 of the outdoor unit.

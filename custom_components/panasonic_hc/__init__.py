@@ -12,7 +12,6 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
@@ -88,11 +87,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not models or models == applied:
             return
         registry = dr.async_get(hass)
-        device = registry.async_get_device(
-            connections={(CONNECTION_BLUETOOTH, thermostat.mac_address)}
-        )
-        if device is None:
+        # The entry's entities all share one device (the controller).
+        devices = dr.async_entries_for_config_entry(registry, entry.entry_id)
+        if not devices:
             return
+        device = devices[0]
         applied.clear()
         applied.update(models)
         changes = {}

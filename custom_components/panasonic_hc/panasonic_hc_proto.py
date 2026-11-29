@@ -527,13 +527,16 @@ class PanasonicBLENanoe(PanasonicBLEParcel):
 
 class PanasonicBLEPowerReq(PanasonicBLEParcel):
     def __init__(self):
+        # The energy rings' headers (0x69 sub-19): idx 1 + 2 hourly, 15 daily (not used), 18
+        # monthly. Headers are requested together and apart from the pages: a header
+        # requested in the same frame as pages is answered as "not supported".
         super().__init__(
             src="APP",
             dst="BLE_MODULE_UART",
             op="REQ",
             packets=[
                 PanasonicBLEParcel.PanasonicBLEPacket(105, bytes([2, 0, 19, x, 12]))
-                for x in range(1, 3)
+                for x in (1, 2, 15, 18)
             ],
         )
 
