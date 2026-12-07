@@ -306,6 +306,12 @@ class PanasonicHC:
         self._energy_pages: set[int] = set()  # pages read since the last header
         # (controller day, today's kWh, yesterday's kWh) from the last complete ring read.
         self.energy: tuple[datetime.date | None, float, float] | None = None
+        # The controller's clock minus UTC, rounded to whole hours (field 0x05, read with the
+        # ring headers), and from the last complete ring read every stored hour of yesterday
+        # and today as (UTC start of the hour, kWh), oldest first. Empty while either the
+        # ring day or the clock is unknown.
+        self.clock_offset: datetime.timedelta | None = None
+        self.energy_hours: list[tuple[datetime.datetime, float]] = []
         # Monthly ring: (current slot, this month's kWh or None while not trustworthy, last
         # month's kWh or None). See _update_month.
         self.energy_month: tuple[int, float | None, float | None] | None = None
@@ -709,6 +715,13 @@ class PanasonicHC:
                 self.outdoor_temp = packet.temp
                 self._outdoor_fine_at = time.monotonic()
                 return True
+        elif isinstance(packet, PanasonicBLEParcel.PanasonicBLEPacketClock):
+            if packet.time is not None and src is PanasonicBLEParcel.COMPONENT.BLE_MODULE_UART:
+                # The controller's clock may run a few minutes off, and need not follow
+                # daylight saving; only the whole hours matter for dating its hourly figures.
+                now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+                hours = round((packet.time - now) / datetime.timedelta(hours=1))
+                self.clock_offset = datetime.timedelta(hours=hours)
         elif isinstance(packet, PanasonicBLEParcel.PanasonicBLEPacketModel):
             if src is not None:
                 self.models[src.name] = (packet.name, packet.version)
@@ -843,15 +856,32 @@ class PanasonicHC:
             )
 
         self.energy = (self.energy_date, total(first, self.curhour), total(first - 24, 24))
+
+        # Today's hour h is hour h after the ring day's midnight on the controller's clock;
+        # yesterday's hours are the 24 before it.
+        self.energy_hours = []
+        if self.energy_date is not None and self.clock_offset is not None:
+            midnight = (
+                datetime.datetime.combine(self.energy_date, datetime.time(), datetime.UTC)
+                - self.clock_offset
+            )
+            for h in range(-24, self.curhour):
+                slot = (first + h) % 48
+                if self._energy_valid >> slot & 1:
+                    self.energy_hours.append(
+                        (midnight + datetime.timedelta(hours=h), self._energy_ring[slot])
+                    )
         _LOGGER.debug(
             "Energy ring: day %s hour %s index %s valid %012x -> today %s kWh, "
-            "yesterday %s kWh; slots %s",
+            "yesterday %s kWh; clock offset %s, newest hour %s; slots %s",
             self.energy_date,
             self.curhour,
             self.curindex,
             self._energy_valid,
             self.energy[1],
             self.energy[2],
+            self.clock_offset,
+            self.energy_hours[-1] if self.energy_hours else None,
             self._energy_ring,
         )
 

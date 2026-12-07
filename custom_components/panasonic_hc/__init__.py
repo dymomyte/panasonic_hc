@@ -23,6 +23,7 @@ from .const import (
     SIGNAL_THERMOSTAT_CONNECTED,
     SIGNAL_THERMOSTAT_DISCONNECTED,
 )
+from .hourly_energy import HourlyEnergyStatistics
 from .panasonic_hc import PanasonicHC, PanasonicHCException
 
 PLATFORMS: list[Platform] = [
@@ -109,6 +110,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     thermostat.register_update_callback(_async_update_device_info)
     entry.async_on_unload(
         lambda: thermostat.unregister_update_callback(_async_update_device_info)
+    )
+
+    hourly = HourlyEnergyStatistics(hass, entry, thermostat)
+    thermostat.register_update_callback(hourly.async_on_update)
+    entry.async_on_unload(
+        lambda: thermostat.unregister_update_callback(hourly.async_on_update)
     )
 
     entry.async_on_unload(entry.add_update_listener(update_listener))

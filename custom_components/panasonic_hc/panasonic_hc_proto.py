@@ -134,6 +134,8 @@ class PanasonicBLEParcel:
                     return PanasonicBLEParcel.PanasonicBLEPacketNanoe(ptype, pdata)
                 if ptype == 8:
                     return PanasonicBLEParcel.PanasonicBLEPacketModel(ptype, pdata)
+                if ptype == 5:
+                    return PanasonicBLEParcel.PanasonicBLEPacketClock(ptype, pdata)
             except (IndexError, ValueError) as e:
                 _LOGGER.debug(
                     "Undecodable field 0x%02x [%s]: %s", ptype, pdata.hex(" "), e
@@ -253,6 +255,23 @@ class PanasonicBLEParcel:
             self.name = name.decode("ascii", "replace")
             word = (pdata[16] << 8) | pdata[17]
             self.version = f"{word // 100}.{word % 100:02d}"
+
+    class PanasonicBLEPacketClock(PanasonicBLEPacket):
+        """Field 0x05: the wall controller's clock, local time as set on the controller.
+
+        pdata = day of week, year - 2000, month, day, hour, minute, second. time is None
+        when the bytes are not a valid date and time (clock not set)."""
+
+        def __init__(self, ptype, pdata):
+            super().__init__(ptype, pdata)
+            if len(pdata) < 7:
+                raise ValueError("short 0x05 field")
+            try:
+                self.time = datetime.datetime(
+                    2000 + pdata[1], pdata[2], pdata[3], pdata[4], pdata[5], pdata[6]
+                )
+            except ValueError:
+                self.time = None
 
     class PanasonicBLEPacketConsumption(PanasonicBLEPacket):
         """Field 0x69 sub-19: the controller's hourly energy ring, 48 slots (two days).
@@ -527,14 +546,16 @@ class PanasonicBLENanoe(PanasonicBLEParcel):
 
 class PanasonicBLEPowerReq(PanasonicBLEParcel):
     def __init__(self):
-        # The energy rings' headers (0x69 sub-19): idx 1 + 2 hourly, 15 daily (not used), 18
-        # monthly. Headers are requested together and apart from the pages: a header
+        # The controller's clock (0x05), which places the hourly ring's hours in real time,
+        # and the energy rings' headers (0x69 sub-19): idx 1 + 2 hourly, 15 daily (not used),
+        # 18 monthly. Headers are requested together and apart from the pages: a header
         # requested in the same frame as pages is answered as "not supported".
         super().__init__(
             src="APP",
             dst="BLE_MODULE_UART",
             op="REQ",
-            packets=[
+            packets=[PanasonicBLEParcel.PanasonicBLEPacket(0x05, bytes([0x07]))]
+            + [
                 PanasonicBLEParcel.PanasonicBLEPacket(105, bytes([2, 0, 19, x, 12]))
                 for x in (1, 2, 15, 18)
             ],

@@ -12,9 +12,13 @@ registration.
 The integration provides a Climate entity for basic control
 (mode, target temp, fan speed, powersave mode).
 
-It also exposes an energy sensor that can be added to energy dashboard.
-Note that the energy sensor only receives new data hourly for the
-previous hour so it is not entirely accurate in energy dashboard.
+For the energy dashboard it records the controller's own figure for each
+hour as a long-term statistic, "<device name> Hourly Energy", at the hour
+the energy was used. The Daily Energy and Energy This Month sensors show
+the controller's running totals; Daily Energy only gets each hour's figure
+about half an hour after the hour ends, so on the energy dashboard it puts
+each hour's energy in the hour after. Add one of the two to the dashboard,
+not both.
 
 ## Installation
 
